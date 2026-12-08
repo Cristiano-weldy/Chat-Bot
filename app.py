@@ -4,7 +4,6 @@ from flask import Flask, jsonify, request, send_from_directory
 
 app = Flask(__name__, static_folder=".", static_url_path="")
 
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 DAFTAR_MODEL = [
     "gemini-3.8-flash",
     "gemini-3.7-flash",
@@ -23,6 +22,18 @@ SYSTEM_PROMPT = (
 )
 
 
+def ambil_api_key() -> str:
+    return os.environ.get("GEMINI_API_KEY", "").strip()
+
+
+@app.errorhandler(Exception)
+def tangani_error(exc):
+    status = getattr(exc, "code", 500)
+    if not isinstance(status, int) or status < 400 or status > 599:
+        status = 500
+    return jsonify({"error": f"Terjadi kesalahan pada server: {exc}"}), status
+
+
 @app.route("/")
 def beranda():
     return send_from_directory(".", "index.html")
@@ -30,7 +41,8 @@ def beranda():
 
 @app.route("/api/chat", methods=["POST"])
 def chat():
-    if not GEMINI_API_KEY:
+    api_key = ambil_api_key()
+    if not api_key:
         return jsonify({"error": "GEMINI_API_KEY belum diatur di environment server."}), 500
 
     payload = request.get_json(silent=True) or {}
@@ -63,11 +75,14 @@ def chat():
     for model_aktif in DAFTAR_MODEL:
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{model_aktif}:generateContent?key={GEMINI_API_KEY}"
+            f"{model_aktif}:generateContent?key={api_key}"
         )
         try:
             r = requests.post(url, json=badan, timeout=30)
-            data = r.json() if r.content else {}
+            try:
+                data = r.json() if r.content else {}
+            except ValueError:
+                data = {}
         except Exception as exc:
             last_status = 502
             last_msg = f"Koneksi ke Gemini gagal: {exc}"
