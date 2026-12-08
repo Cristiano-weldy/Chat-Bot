@@ -78,10 +78,19 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: riwayat })
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Terjadi kesalahan pada server.");
+
+      const mentah = await res.text();
+      let data = {};
+      try {
+        data = mentah ? JSON.parse(mentah) : {};
+      } catch {
+        throw new Error(`Respons server bukan JSON (status ${res.status}). Periksa log Railway atau pengaturan port.`);
       }
+
+      if (!res.ok) {
+        throw new Error(data.error || `Terjadi kesalahan pada server (status ${res.status}).`);
+      }
+
       tunggu.textContent = data.reply || "Maaf, saya tidak bisa menjawab itu.";
       riwayat.push({ role: "assistant", content: tunggu.textContent });
     } catch (err) {
